@@ -7,6 +7,9 @@ class PosterApiCore
 {
     const VERSION = "1.0.1";
 
+    // Poster account subdomain: lowercase latin letters, digits and inner hyphens, up to 45 chars
+    const ACCOUNT_NAME_PATTERN = '/^[a-z0-9](?:[a-z0-9-]{0,43}[a-z0-9])?\z/';
+
     // required without access_token
     public $application_id;
     public $application_secret;
@@ -39,6 +42,10 @@ class PosterApiCore
 
         $this->base_api_url = $this->protocol . '://' . $this->domain . '/api/';
         $this->account_api_url = $this->protocol . '://{account_name}.' . $this->domain . '/api/';
+
+        if ($this->account_name) {
+            $this->setAccountName($this->account_name);
+        }
 
         if (!$this->account_name) {
             $this->access_token = '';
@@ -247,9 +254,16 @@ class PosterApiCore
         return $this->account_name;
     }
 
+    /**
+     * @param string $accountName – poster subdomain, e.g. "demo" for demo.joinposter.com
+     * @throws \InvalidArgumentException if account name is not a valid poster subdomain
+     */
     public function setAccountName($accountName)
     {
-        $this->account_name = $accountName;
+        $normalizedAccountName = $this->normalizeAccountName($accountName);
+        $this->assertValidAccountName($normalizedAccountName);
+
+        $this->account_name = $normalizedAccountName;
     }
 
     public function setResponseFormat($responseFormat)
@@ -280,6 +294,8 @@ class PosterApiCore
     public function getApiUrl()
     {
         if ($this->account_name) {
+            $this->assertValidAccountName($this->account_name);
+
             return str_replace('{account_name}', $this->account_name, $this->account_api_url);
         } else {
             return $this->base_api_url;
@@ -295,5 +311,28 @@ class PosterApiCore
         }
 
         return implode('&', $result);
+    }
+
+    /**
+     * @param mixed $accountName
+     * @return mixed
+     */
+    private function normalizeAccountName($accountName)
+    {
+        return is_string($accountName) ? strtolower(trim($accountName)) : $accountName;
+    }
+
+    /**
+     * Account name is substituted into the request host, so anything except a plain
+     * subdomain could redirect requests (with client_secret and code) to a foreign host
+     *
+     * @param mixed $accountName
+     * @throws \InvalidArgumentException
+     */
+    private function assertValidAccountName($accountName)
+    {
+        if (!is_string($accountName) || !preg_match(self::ACCOUNT_NAME_PATTERN, $accountName)) {
+            throw new \InvalidArgumentException('Invalid account name');
+        }
     }
 }
